@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أدوات الترجمة — تعديل ملفات SRT وVTT</title>
+<style>
+:root{--teal:#0f766e;--teal2:#14b8a6;--ink:#0d1f1d;--muted:#6b7c79;--line:#dbe6e4;--bg:#f6faf9}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Tahoma,Arial,sans-serif;line-height:1.6}
+header{background:linear-gradient(135deg,#0f1d1c,#134e4a);color:#fff;padding:22px 18px}
+header h1{margin:0;font-size:22px}
+header p{margin:6px 0 0;color:#a7c9c4;font-size:14px}
+main{max-width:1000px;margin:0 auto;padding:18px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+textarea{width:100%;min-height:180px;border:1px solid var(--line);border-radius:8px;padding:10px;font-family:"Courier New",monospace;font-size:13px;direction:ltr;text-align:left;background:#fcfefe}
+input[type=number]{width:92px;padding:7px;border:1px solid var(--line);border-radius:7px}
+button{border:0;border-radius:8px;padding:9px 14px;font-size:14px;font-weight:700;cursor:pointer;background:#e8f3f1;color:var(--teal)}
+button.primary{background:var(--teal);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+.grow{flex:1;min-width:150px}
+.out{margin-top:14px}
+.stat{white-space:pre-wrap;font-family:"Courier New",monospace;font-size:13px;background:#0f1d1c;color:#c8f0ea;border-radius:8px;padding:12px;direction:ltr;text-align:left;min-height:60px}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+footer{max-width:1000px;margin:0 auto;padding:0 18px 30px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header>
+  <h1>أدوات الترجمة — SRT وVTT</h1>
+  <p>تعديل التوقيتات وتقسيم الأسطر ودمج المقاطع وعلامات الاتجاه، كله في المتصفح من غير رفع الملف لأي سيرفر.</p>
+</header>
+<main>
+  <div class="card">
+    <div class="row">
+      <div class="grow">
+        <label for="inp">الملف (الصق محتوى SRT أو VTT أو اختر ملف)</label>
+        <input type="file" id="file" accept=".srt,.vtt,text/plain">
+      </div>
+    </div>
+    <textarea id="inp" spellcheck="false" placeholder="1&#10;00:00:01,000 --> 00:00:03,500&#10;مرحبا بكم"></textarea>
+    <div class="row" style="margin-top:12px">
+      <div><label for="shift">إزاحة بالثواني (+ أو -)</label><input type="number" id="shift" value="0" step="0.1"></div>
+      <div><label for="chars">أقصى حروف في السطر</label><input type="number" id="chars" value="42" min="10" max="80"></div>
+      <div><label for="gap">أقصى فراغ للدمج (ثانية)</label><input type="number" id="gap" value="0.6" step="0.1" min="0"></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="bStats">إحصاء</button>
+      <button id="bCheck">فحص</button>
+      <button id="bShift">إزاحة</button>
+      <button id="bSplit">تقسيم</button>
+      <button id="bMerge">دمج</button>
+      <button id="bRtl">علامات RTL</button>
+      <button id="bToVtt">تحويل إلى VTT</button>
+      <button id="bToSrt">تحويل إلى SRT</button>
+      <button id="bDownload" class="primary" disabled>تنزيل الناتج</button>
+    </div>
+    <p class="hint">الأدوات بتشتغل على النص اللي في المربع. زر «إحصاء» و«فحص» بيعرضوا تقرير، والباقي بيستبدل النص بنتيجة معدّلة.</p>
+  </div>
+
+  <div class="card">
+    <label for="out">الناتج</label>
+    <textarea id="out" spellcheck="false" readonly placeholder="الناتج هيظهر هنا"></textarea>
+    <div class="out"><div class="stat" id="stat">جاهز.</div></div>
+  </div>
+</main>
+<footer>أداة واحدة تعمل بالكامل في المتصفح. نسخة سطر الأوامر واختباراتها: <a href="https://github.com/jamesronaldo4711-pixel/subs-toolkit">github.com/jamesronaldo4711-pixel/subs-toolkit</a></footer>
+<script>
+(function(){
+  "use strict";
+  var TIME = /(\d{1,2}):(\d{2}):(\d{2})[,.](\d{3})/;
+  function parseTime(s){var m=TIME.exec(s);if(!m)throw new Error("توقيت غير صالح: "+s);return ((+m[1]*60+ +m[2])*60+ +m[3])*1000+ +m[4];}
+  function fmt(ms,vtt){ms=Math.max(0,Math.round(ms));var h=Math.floor(ms/3600000);ms-=h*3600000;var mi=Math.floor(ms/60000);ms-=mi*60000;var s=Math.floor(ms/1000);var msec=ms-s*1000;
+    function p(n,w){n=String(n);while(n.length<w)n="0"+n;return n;}
+    return p(h,2)+":"+p(mi,2)+":"+p(s,2)+(vtt?".":",")+p(msec,3);}
+  function parse(text){
+    text=text.replace(/\r\n/g,"\n").replace(/\r/g,"\n");
+    var blocks=text.trim().split(/\n{2,}/), cues=[];
+    for(var i=0;i<blocks.length;i++){
+      var lines=blocks[i].split("\n").filter(function(l){return l.trim()!=="";});
+      if(!lines.length)continue;
+      var head=lines[0].trim().toUpperCase();
+      if(head.indexOf("WEBVTT")===0||head.indexOf("NOTE")===0)continue;
+      var idx=0;
+      if(lines[0].indexOf("-->")<0&&lines.length>1&&lines[1].indexOf("-->")>=0)idx=1;
+      if(lines[idx].indexOf("-->")<0)continue;
+      var parts=lines[idx].split("-->");
+      var start=parseTime(parts[0]), end=parseTime(parts[1]);
+      var body=lines.slice(idx+1);
+      if(!body.length)continue;
+      cues.push({start:start,end:end,lines:body});
+    }
+    return cues;
+  }
+  function render(cues,vtt){
+    var out=vtt?["WEBVTT",""]:[];
+    for(var i=0;i<cues.length;i++){
+      var c=cues[i];
+      if(!vtt)out.push(String(i+1));
+      out.push(fmt(c.start,vtt)+" --> "+fmt(c.end,vtt));
+      out=out.concat(c.lines);
+      out.push("");
+    }
+    return out.join("\n").replace(/\n+$/,"")+"\n";
+  }
+  function wrap(text,maxChars){
+    var words=text.split(/\s+/),lines=[],cur="";
+    for(var i=0;i<words.length;i++){
+      var w=words[i];if(!w)continue;
+      var cand=(cur?cur+" ":"")+w;
+      if(cand.length<=maxChars||!cur){cur=cand;}else{lines.push(cur);cur=w;}
+    }
+    if(cur)lines.push(cur);
+    return lines;
+  }
+  function chunk(lines,n){var out=[];for(var i=0;i<lines.length;i+=n)out.push(lines.slice(i,i+n).join("\n"));return out;}
+  function $(id){return document.getElementById(id);}
+  var inp=$("inp"),out=$("out"),stat=$("stat");
+  function say(msg){stat.textContent=msg;}
+  function fail(e){say("خطأ: "+(e&&e.message?e.message:String(e)));}
+  function cuesOrThrow(){var c=parse(inp.value);if(!c.length)throw new Error("مفيش مقاطع مفهومة في النص.");return c;}
+  function setOut(text){out.value=text;$("bDownload").disabled=false;}
+  function num(id,def){var v=parseFloat($(id).value);return isNaN(v)?def:v;}
+
+  $("file").addEventListener("change",function(e){
+    var f=e.target.files&&e.target.files[0];if(!f)return;
+    var r=new FileReader();r.onload=function(){inp.value=String(r.result);say("تم تحميل "+f.name+" ("+f.size+" بايت).");};r.readAsText(f,"utf-8");
+  });
+
+  $("bStats").addEventListener("click",function(){try{
+    var c=cuesOrThrow().sort(function(a,b){return a.start-b.start;});
+    var dur=c[c.length-1].end-c[0].start;
+    var chars=c.reduce(function(s,x){return s+x.lines.join(" ").length;},0);
+    var fast=c.reduce(function(a,b){var av=a.lines.join(" ").length/Math.max(1,(a.end-a.start)/1000),bv=b.lines.join(" ").length/Math.max(1,(b.end-b.start)/1000);return bv>av?b:a;});
+    var fastCps=fast.lines.join(" ").length/Math.max(1,(fast.end-fast.start)/1000);
+    var long=c.reduce(function(a,b){return b.lines.join(" ").length>a.lines.join(" ").length?b:a;});
+    say("المقاطع: "+c.length+"\nالمدة: "+fmt(dur)+"\nالحروف: "+chars+
+        "\nمتوسط سرعة القراءة: "+(chars/Math.max(1,dur/1000)).toFixed(1)+" حرف/ثانية"+
+        "\nأسرع مقطع: "+fastCps.toFixed(1)+" حرف/ثانية عند "+fmt(fast.start)+
+        "\nأطول مقطع: "+long.lines.join(" ").length+" حرف عند "+fmt(long.start));
+  }catch(e){fail(e);}});
+
+  $("bCheck").addEventListener("click",function(){try{
+    var c=cuesOrThrow().sort(function(a,b){return a.start-b.start;}),probs=[];
+    for(var i=0;i<c.length;i++){
+      var x=c[i],dur=(x.end-x.start)/1000,cps=x.lines.join(" ").length/Math.max(0.1,dur);
+      if(x.end<=x.start)probs.push("مقطع عند "+fmt(x.start)+" نهايته قبل بدايته");
+      if(cps>20)probs.push("مقطع عند "+fmt(x.start)+" سرعته "+cps.toFixed(1)+" حرف/ثانية");
+      if(dur>7)probs.push("مقطع عند "+fmt(x.start)+" مدته "+dur.toFixed(1)+" ثانية");
+      if(i&&x.start<c[i-1].end)probs.push("مقطع عند "+fmt(x.start)+" بيتداخل مع اللي قبله");
+    }
+    say(probs.length?probs.join("\n"):"مفيش مشاكل في "+c.length+" مقطع.");
+  }catch(e){fail(e);}});
+
+  $("bShift").addEventListener("click",function(){try{
+    var by=num("shift",0)*1000;
+    if(!by){say("اكتب قيمة إزاحة غير صفر.");return;}
+    var c=cuesOrThrow();
+    c.forEach(function(x){x.start=Math.max(0,x.start+by);x.end=Math.max(0,x.end+by);});
+    c.sort(function(a,b){return a.start-b.start;});
+    setOut(render(c,/\.vtt$/i.test("")?false:false));
+    say("اتزاحت "+c.length+" مقاطع بمقدار "+(by>0?"+":"")+by+" مللي ثانية.");
+  }catch(e){fail(e);}});
+
+  $("bSplit").addEventListener("click",function(){try{
+    var maxChars=num("chars",42),c=cuesOrThrow(),outCues=[];
+    for(var i=0;i<c.length;i++){
+      var x=c[i],plain=x.lines.join(" ").replace(/\s+/g," ");
+      if(plain.length<=maxChars&&x.lines.length<=2){outCues.push(x);continue;}
+      var chunks=chunk(wrap(plain,maxChars),2);
+      var total=chunks.reduce(function(s,k){return s+k.length;},0)||1;
+      var dur=x.end-x.start,t=x.start;
+      for(var j=0;j<chunks.length;j++){
+        var span=Math.round(dur*chunks[j].length/total),end=Math.min(x.end,t+span);
+        outCues.push({start:t,end:end,lines:chunks[j].split("\n")});t=end;
+      }
+    }
+    setOut(render(outCues,false));
+    say(c.length+" مقطع دخلوا، "+outCues.length+" خرجوا.");
+  }catch(e){fail(e);}});
+
+  $("bMerge").addEventListener("click",function(){try{
+    var gap=num("gap",0.6)*1000,maxChars=num("chars",42),c=cuesOrThrow().sort(function(a,b){return a.start-b.start;}),res=[];
+    for(var i=0;i<c.length;i++){
+      var x=c[i],last=res[res.length-1];
+      if(last&&x.start-last.end<=gap&&(x.end-last.start)<=7000){
+        last.lines=wrap((last.lines.join(" ")+" "+x.lines.join(" ")).replace(/\s+/g," "),maxChars).slice(0,2);
+        last.end=x.end;
+      }else{res.push({start:x.start,end:x.end,lines:x.lines.slice()});}
+    }
+    setOut(render(res,false));
+    say(c.length+" مقطع دخلوا، "+res.length+" خرجوا.");
+  }catch(e){fail(e);}});
+
+  $("bRtl").addEventListener("click",function(){try{
+    var c=cuesOrThrow(),n=0;
+    c.forEach(function(x){x.lines=x.lines.map(function(l){if(/[\u0600-\u06ff]/.test(l)&&l.charAt(0)!=="\u200f"){n++;return "\u200f"+l;}return l;});});
+    setOut(render(c,false));
+    say("اتحطت علامة اتجاه في "+n+" سطر عربي.");
+  }catch(e){fail(e);}});
+
+  $("bToVtt").addEventListener("click",function(){try{var c=cuesOrThrow();setOut(render(c,true));say("اتحولوا "+c.length+" مقطع إلى VTT.");}catch(e){fail(e);}});
+  $("bToSrt").addEventListener("click",function(){try{var c=cuesOrThrow();setOut(render(c,false));say("اتحولوا "+c.length+" مقطع إلى SRT.");}catch(e){fail(e);}});
+
+  $("bDownload").addEventListener("click",function(){
+    var blob=new Blob([out.value],{type:"text/plain;charset=utf-8"});
+    var a=document.createElement("a");a.href=URL.createObjectURL(blob);
+    a.download=/^WEBVTT/.test(out.value)?"subtitles.vtt":"subtitles.srt";
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+  });
+})();
+</script>
+</body>
+</html>
