@@ -2,7 +2,7 @@
 
 One tool, two ways to run it: a command line script and a page that does the same work in the browser. No dependencies, no upload, no account.
 
-**Web version:** https://jamesronaldo4711-pixel.github.io/subs-toolkit/
+**Web version:** https://eslamkaram-eg.github.io/subs-toolkit/
 
 ## What it does
 
